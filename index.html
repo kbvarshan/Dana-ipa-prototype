@@ -1,0 +1,1550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IPA — Station Health Monitoring</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300;0,14..32,400;0,14..32,500;0,14..32,600;0,14..32,700;1,14..32,400&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #dde1e9; border-radius: 10px; }
+
+    /* ── Views ── */
+    .view { display: none; }
+    .view.active { display: block; animation: fadeUp .2s ease; }
+
+    /* ── Full-page overlay (starts below top-nav) ── */
+    #hm-page {
+      position: fixed; top: 54px; left: 0; right: 0; bottom: 0;
+      z-index: 40;
+      background: #f1f5f9;
+      overflow-y: auto;
+      display: none;
+    }
+    #hm-page.open { display: block; animation: fadeUp .2s ease; }
+
+    /* ── Modals ── */
+    .modal {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(15, 23, 42, .45);
+      backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center;
+    }
+    .modal.open { display: flex; animation: fadeIn .15s ease; }
+    .modal-box { animation: slideUp .2s cubic-bezier(.16,1,.3,1); }
+
+    /* ── Animations ── */
+    @keyframes fadeIn  { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes fadeUp  { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+    /* ── TOP NAV ── */
+    #top-nav {
+      height: 54px;
+      background: #152235;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 50;
+    }
+
+    /* Logo zone — left-pinned */
+    .tnav-logo {
+      display: flex; align-items: center; gap: 9px;
+      padding: 0 24px;
+      flex-shrink: 0;
+    }
+    .tnav-logo-icon {
+      width: 28px; height: 28px;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* Center links zone — takes all remaining space, centers items */
+    .tnav-links {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .tnav-links::-webkit-scrollbar { display: none; }
+
+    /* Individual nav item — text only, no icons */
+    .tnav-item {
+      display: flex; align-items: center;
+      padding: 0 16px;
+      height: 100%;
+      font-size: 13.5px;
+      font-weight: 400;
+      color: rgba(255,255,255,.52);
+      cursor: pointer;
+      white-space: nowrap;
+      border: none; background: none;
+      font-family: inherit;
+      transition: color .15s;
+      border-bottom: 2px solid transparent;
+      text-decoration: none;
+      letter-spacing: .01em;
+    }
+    .tnav-item:hover { color: rgba(255,255,255,.88); }
+    .tnav-item.active { color: #5ab8d8; border-bottom-color: #5ab8d8; font-weight: 500; }
+
+    /* Dropdown wrapper */
+    .tnav-dd-wrap {
+      position: relative;
+      height: 100%;
+      display: flex;
+      align-items: center;
+    }
+    .tnav-dd-wrap > .tnav-item { height: 100%; }
+    .tnav-dd-menu {
+      position: absolute;
+      top: calc(100% + 2px);
+      left: 50%;
+      transform: translateX(-50%);
+      min-width: 196px;
+      background: #1c304a;
+      border: 1px solid rgba(255,255,255,.08);
+      border-radius: 10px;
+      padding: 5px;
+      display: none;
+      z-index: 55;
+      box-shadow: 0 14px 36px rgba(0,0,0,.45);
+    }
+    .tnav-dd-wrap:hover .tnav-dd-menu,
+    .tnav-dd-wrap.open .tnav-dd-menu { display: block; animation: fadeUp .15s ease; }
+    .tnav-dd-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      color: rgba(255,255,255,.58);
+      cursor: pointer;
+      border-radius: 7px;
+      transition: all .12s;
+      white-space: nowrap;
+    }
+    .tnav-dd-item:hover { background: rgba(255,255,255,.07); color: #fff; }
+    .tnav-dd-item.active { color: #5ab8d8; background: rgba(90,184,216,.1); }
+
+    /* User zone — right-pinned */
+    .tnav-user {
+      display: flex; align-items: center; gap: 8px;
+      padding: 0 20px;
+      flex-shrink: 0;
+    }
+    /* Outlined avatar circle — matching reference */
+    .tnav-avatar {
+      width: 34px; height: 34px; border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,.45);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 600; color: rgba(255,255,255,.85);
+      flex-shrink: 0;
+      letter-spacing: .02em;
+    }
+    .tnav-btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px; border-radius: 7px;
+      color: rgba(255,255,255,.4); cursor: pointer;
+      transition: all .15s; border: none; background: none;
+      position: relative;
+    }
+    .tnav-btn:hover { background: rgba(255,255,255,.07); color: rgba(255,255,255,.82); }
+
+    /* ── Section sub-tab strip ── */
+    #section-tabs {
+      display: none;          /* shown only when a section with sub-tabs is active */
+      align-items: center;
+      height: 44px;
+      padding: 0 28px;
+      background: #fff;
+      border-bottom: 1px solid #e8ecf2;
+      flex-shrink: 0;
+      gap: 0;
+    }
+    #section-tabs.visible { display: flex; }
+    .stab {
+      display: flex; align-items: center;
+      height: 100%;
+      padding: 0 18px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #94a3b8;
+      cursor: pointer;
+      border: none; background: none;
+      font-family: inherit;
+      border-bottom: 2px solid transparent;
+      transition: color .15s;
+      white-space: nowrap;
+    }
+    .stab:hover { color: #475569; }
+    .stab.active { color: #0f172a; border-bottom-color: #5ab8d8; }
+
+    /* ── Form ── */
+    .f { width: 100%; padding: 9px 12px; border: 1.5px solid #e2e8f0; border-radius: 9px; font-size: 13.5px; color: #0f172a; background: #fff; outline: none; transition: border-color .15s, box-shadow .15s; font-family: inherit; }
+    .f:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.12); }
+    .f::placeholder { color: #94a3b8; }
+    .f:disabled, .f.locked { background: #f8fafc; color: #94a3b8; cursor: not-allowed; }
+    select.f { appearance: none; background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%236B7280' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e"); background-position: right 10px center; background-repeat: no-repeat; background-size: 16px; padding-right: 36px; }
+
+    /* ── Buttons ── */
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 9px; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: all .15s; border: none; outline: none; font-family: inherit; white-space: nowrap; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; pointer-events: none; }
+    .btn-sm  { padding: 6px 12px; font-size: 13px; }
+    .btn-xs  { padding: 5px 10px; font-size: 12px; }
+    .btn-icon { padding: 8px; }
+    .btn-icon.btn-sm { padding: 6px; }
+
+    .btn-primary   { background: #e91e8c; color: #fff; }
+    .btn-primary:hover { background: #c41678; }
+    .btn-secondary { background: #fff; color: #374151; border: 1.5px solid #e2e8f0; }
+    .btn-secondary:hover { background: #f8fafc; }
+    .btn-blue      { background: #4f46e5; color: #fff; }
+    .btn-blue:hover { background: #4338ca; }
+    .btn-green     { background: #10b981; color: #fff; }
+    .btn-green:hover { background: #059669; }
+    .btn-ghost     { background: transparent; color: #64748b; }
+    .btn-ghost:hover { background: #f1f5f9; color: #374151; }
+    .btn-danger    { background: #fff1f2; color: #e11d48; border: 1.5px solid #fecdd3; }
+    .btn-danger:hover { background: #ffe4e6; }
+
+    /* ── Toggle ── */
+    .toggle { position: relative; display: inline-block; width: 46px; height: 25px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background: #cbd5e1; border-radius: 25px; transition: .25s; }
+    .slider::before { content: ''; position: absolute; height: 19px; width: 19px; left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: .25s; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+    .toggle input:checked + .slider { background: #4f46e5; }
+    .toggle input:checked + .slider.pink { background: #e91e8c; }
+    .toggle input:checked + .slider::before { transform: translateX(21px); }
+
+    /* ── Tag pills ── */
+    .tag { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; }
+    .tag-indigo { background: #eef2ff; color: #4338ca; }
+    .tag-slate  { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+    .tag-orange { background: #fff7ed; color: #c2410c; }
+    .tag-green  { background: #f0fdf4; color: #16a34a; }
+    .tag-x { cursor: pointer; opacity: .55; font-size: 13px; line-height: 1; }
+    .tag-x:hover { opacity: 1; }
+
+    /* ── Tags input ── */
+    .tags-input { min-height: 40px; padding: 5px 8px; border: 1.5px solid #e2e8f0; border-radius: 9px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; background: #fff; cursor: text; transition: border-color .15s, box-shadow .15s; }
+    .tags-input:focus-within { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.12); }
+    .tags-input input { border: none; outline: none; font-size: 13.5px; font-family: inherit; background: transparent; color: #0f172a; min-width: 100px; flex: 1; }
+    .tags-input input::placeholder { color: #94a3b8; }
+
+    /* ── Card ── */
+    .card { background: #fff; border-radius: 14px; border: 1px solid #e8ecf2; box-shadow: 0 1px 4px rgba(15,23,42,.05); }
+
+    /* ── Table ── */
+    table { width: 100%; border-collapse: collapse; }
+    thead th { font-size: 12px; font-weight: 600; color: #64748b; text-align: left; padding: 11px 16px; background: #f8fafc; border-bottom: 1px solid #e8ecf2; white-space: nowrap; letter-spacing: .01em; }
+    tbody td { font-size: 13.5px; color: #1e293b; padding: 12px 16px; border-bottom: 1px solid #f1f5f9; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover td { background: #fafbfe; }
+
+    /* ── Upload zone ── */
+    .upload-zone { border: 2px dashed #c7d2e0; border-radius: 14px; padding: 48px 24px; text-align: center; cursor: pointer; transition: all .2s; }
+    .upload-zone:hover, .upload-zone.dragover { border-color: #4f46e5; background: #f5f3ff; }
+
+    /* ── HM inner tabs ── */
+    .hm-tab { padding: 11px 20px; font-size: 14px; font-weight: 500; color: #94a3b8; border-bottom: 2px solid transparent; cursor: pointer; transition: all .15s; background: none; border-top: none; border-left: none; border-right: none; font-family: inherit; }
+    .hm-tab.active { color: #4f46e5; border-bottom-color: #4f46e5; }
+    .hm-tab:hover:not(.active) { color: #475569; }
+
+    /* ── Settings left nav ── */
+    .snav { display: block; width: 100%; text-align: left; padding: 9px 16px; font-size: 13.5px; color: #64748b; background: none; border: none; border-left: 2px solid transparent; cursor: pointer; transition: all .15s; font-family: inherit; border-radius: 0 8px 8px 0; }
+    .snav:hover { color: #1e293b; background: #f1f5f9; }
+    .snav.active { color: #4f46e5; font-weight: 600; border-left-color: #4f46e5; background: #eef2ff; }
+
+    /* ── Misc ── */
+    .help { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: #e2e8f0; color: #64748b; font-size: 10px; font-weight: 700; cursor: help; flex-shrink: 0; }
+    .req { color: #e91e8c; }
+    .section-card { background: #fff; border: 1px solid #e8ecf2; border-radius: 14px; }
+    .sort-icon { display: inline; opacity: .45; margin-left: 3px; }
+    .stat-accent-orange { background: linear-gradient(135deg, #fff7ed, #ffedd5); border-color: #fed7aa; }
+    .stat-accent-pink   { background: linear-gradient(135deg, #fdf2f8, #fce7f3); border-color: #fbcfe8; }
+
+    /* ── Toast ── */
+    #toast { position: fixed; bottom: 24px; right: 24px; z-index: 99; transform: translateY(80px); opacity: 0; transition: all .3s cubic-bezier(.16,1,.3,1); pointer-events: none; }
+    #toast.show { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  </style>
+</head>
+
+<body class="bg-slate-100 h-screen overflow-hidden flex flex-col select-none">
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  TOP NAVIGATION                                           -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<nav id="top-nav">
+
+  <!-- Logo — left -->
+  <div class="tnav-logo">
+    <div class="tnav-logo-icon">
+      <svg width="26" height="26" viewBox="0 0 36 36" fill="none">
+        <rect width="36" height="36" rx="8" fill="rgba(90,184,216,0.15)"/>
+        <path d="M6 18 Q9 10 12 18 Q15 26 18 18 Q21 10 24 18 Q27 26 30 18" stroke="#5ab8d8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      </svg>
+    </div>
+    <span style="color:#fff;font-weight:700;font-size:15px;letter-spacing:.02em">IPA</span>
+  </div>
+
+  <!-- Nav links — centered, matching reference order -->
+  <div class="tnav-links">
+    <a class="tnav-item" onclick="setSection('home')">Home</a>
+    <a class="tnav-item" id="tnav-boards" onclick="setSection('boards')">Boards</a>
+    <a class="tnav-item active" id="tnav-hm" onclick="setSection('hm')">Health Monitoring</a>
+    <a class="tnav-item" onclick="setSection('alerts')">Alerts</a>
+    <a class="tnav-item" onclick="setSection('studio')">Studio</a>
+    <a class="tnav-item" onclick="setSection('docs')">Docs</a>
+    <a class="tnav-item" onclick="setSection('support')">Support</a>
+  </div>
+
+  <!-- User — right -->
+  <div class="tnav-user">
+    <div class="tnav-avatar">BV</div>
+  </div>
+
+</nav>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  CONTENT SHELL                                            -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div class="flex-1 flex flex-col overflow-hidden">
+
+  <!-- Section sub-tabs (shown for Health Monitoring section) -->
+  <div id="section-tabs" class="visible">
+    <button class="stab active" id="stab-upload" onclick="showView('upload')">Upload Insight File</button>
+    <button class="stab" id="stab-object-files" onclick="showView('object-files')">Object Files</button>
+    <button class="stab" id="stab-hm-config" onclick="showView('hm-config')">Config Files</button>
+  </div>
+
+  <!-- View container -->
+  <main class="flex-1 overflow-y-auto">
+
+    <!-- ─────────────────────────────────────── -->
+    <!--  VIEW 1: Upload Insight Files           -->
+    <!-- ─────────────────────────────────────── -->
+    <div id="view-upload" class="view active p-6 space-y-5">
+
+      <!-- Stats row -->
+      <div class="grid grid-cols-2 gap-4">
+        <div class="card stat-accent-orange p-5 flex items-center gap-5">
+          <div class="rounded-2xl bg-orange-500 flex items-center justify-center shadow-md shadow-orange-200 flex-shrink-0" style="width:52px;height:52px">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="9" y1="7" x2="15" y2="7"/><line x1="9" y1="11" x2="15" y2="11"/><line x1="9" y1="15" x2="12" y2="15"/></svg>
+          </div>
+          <div>
+            <div class="text-3xl font-bold text-slate-800 leading-none">0</div>
+            <div class="text-xs text-slate-500 mt-1 font-medium uppercase tracking-wider">Objects</div>
+          </div>
+          <div class="ml-auto text-right">
+            <div class="text-xs text-slate-400">Files Uploaded</div>
+            <div class="text-sm font-medium text-slate-500 mt-0.5">—</div>
+          </div>
+        </div>
+        <div class="card stat-accent-pink p-5 flex items-center gap-5">
+          <div class="rounded-2xl bg-pink-500 flex items-center justify-center shadow-md shadow-pink-200 flex-shrink-0" style="width:52px;height:52px">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </div>
+          <div>
+            <div class="text-3xl font-bold text-slate-800 leading-none">0</div>
+            <div class="text-xs text-slate-500 mt-1 font-medium uppercase tracking-wider">Reports</div>
+          </div>
+          <div class="ml-auto text-right">
+            <div class="text-xs text-slate-400">Reports Generated</div>
+            <div class="text-sm font-medium text-slate-500 mt-0.5">—</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Upload card -->
+      <div class="card overflow-hidden">
+        <!-- Tabs -->
+        <div class="flex border-b border-slate-100">
+          <button id="utab-single" onclick="switchUploadTab('single')" class="px-7 py-3.5 text-sm font-semibold text-white bg-orange-500 rounded-tl-xl transition-all">Single File</button>
+          <button id="utab-multi"  onclick="switchUploadTab('multi')"  class="px-7 py-3.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-all">Multi Files</button>
+        </div>
+
+        <div class="p-6 space-y-5">
+          <!-- Drop zone -->
+          <div class="upload-zone" id="drop-zone"
+            ondragover="event.preventDefault(); this.classList.add('dragover')"
+            ondragleave="this.classList.remove('dragover')"
+            ondrop="handleDrop(event)"
+            onclick="document.getElementById('file-input').click()">
+            <input type="file" id="file-input" class="hidden" accept=".csv,.plist" onchange="handleFileSelect(this.files)">
+            <div class="flex flex-col items-center gap-4" id="drop-zone-content">
+              <div class="w-16 h-16 rounded-2xl bg-indigo-50 flex items-center justify-center">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-semibold text-slate-700">Click or drag file to this area to upload</p>
+                <p class="text-xs text-slate-400 mt-1">Support for a single .csv file &amp; a single .plist file</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Accordions -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <button class="w-full flex items-center gap-2.5 px-4 py-3 text-sm text-slate-600 hover:bg-slate-50 transition-colors" onclick="toggleAccordion('acc1', this)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="transition-transform flex-shrink-0"><polyline points="9 18 15 12 9 6"/></svg>
+                Insight parametric file information
+              </button>
+              <div id="acc1" class="hidden px-4 pb-4 text-xs text-slate-500 leading-relaxed">
+                The insight parametric file should be a <code class="bg-slate-100 px-1 py-0.5 rounded">.csv</code> file containing measurement data from your manufacturing process. Columns should include unit identifiers, test parameters, and measured values.
+              </div>
+            </div>
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <button class="w-full flex items-center gap-2.5 px-4 py-3 text-sm text-slate-600 hover:bg-slate-50 transition-colors" onclick="toggleAccordion('acc2', this)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="transition-transform flex-shrink-0"><polyline points="9 18 15 12 9 6"/></svg>
+                IPA config file information
+              </button>
+              <div id="acc2" class="hidden px-4 pb-4 text-xs text-slate-500 leading-relaxed">
+                The IPA config file should be a <code class="bg-slate-100 px-1 py-0.5 rounded">.plist</code> file specifying configuration parameters for automated data analysis, including thresholds and processing options.
+              </div>
+            </div>
+          </div>
+
+          <!-- CTA -->
+          <button class="w-full btn btn-primary justify-center py-3.5 text-sm font-semibold rounded-xl shadow-md shadow-pink-200" onclick="triggerUpload()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            Upload &amp; Create Object
+          </button>
+        </div>
+      </div>
+    </div><!-- /view-upload -->
+
+
+    <!-- ─────────────────────────────────────── -->
+    <!--  VIEW: Object Files  (8.png)            -->
+    <!-- ─────────────────────────────────────── -->
+    <div id="view-object-files" class="view p-6">
+
+      <div class="card overflow-hidden">
+        <!-- Card header -->
+        <div class="flex items-center gap-4 px-5 py-4 border-b border-slate-100">
+          <div class="rounded-xl flex items-center justify-center flex-shrink-0" style="width:48px;height:48px;background:linear-gradient(135deg,#f97316,#ea580c)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
+          </div>
+          <h2 class="font-semibold text-slate-800 text-[15px]">Objects</h2>
+          <div class="ml-auto flex items-center gap-2">
+            <div class="relative">
+              <input id="obj-search" class="f text-sm pl-4 pr-9 w-56" placeholder="Search..." oninput="filterObjectsTable()">
+              <button class="absolute right-0 top-0 h-full px-3 rounded-r-xl flex items-center justify-center" style="background:#5ab8d8" onclick="filterObjectsTable()">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Name <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Station <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Factory <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Products <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Created <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>From <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>To <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Object Type <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Actions <svg class="inline ml-1 opacity-40" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+              </tr>
+            </thead>
+            <tbody id="objects-tbody">
+              <tr>
+                <td><a href="#" class="text-indigo-600 hover:underline text-sm">test.csv</a></td>
+                <td>FACT</td>
+                <td>LXSZ</td>
+                <td>V54</td>
+                <td class="text-slate-500 text-xs">2026-03-11</td>
+                <td class="text-slate-500 text-xs">2025-01-14</td>
+                <td class="text-slate-500 text-xs">2025-01-24</td>
+                <td><span class="tag tag-slate">dana</span></td>
+                <td><div class="flex gap-1.5">
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Download"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Export"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Share"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm text-red-400" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg></button>
+                </div></td>
+              </tr>
+              <tr>
+                <td><a href="#" class="text-indigo-600 hover:underline text-sm" style="word-break:break-all">Export-ID-215213059051269-2025-01-14T00_00_00-2025-01-23T23_59_59-V54-FACT-Versions-2_1.csv</a></td>
+                <td>FACT</td>
+                <td>LXSZ</td>
+                <td>V54</td>
+                <td class="text-slate-500 text-xs">2026-03-11</td>
+                <td class="text-slate-500 text-xs">2025-01-14</td>
+                <td class="text-slate-500 text-xs">2025-01-24</td>
+                <td><span class="tag tag-slate">dana</span></td>
+                <td><div class="flex gap-1.5">
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Download"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Export"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Share"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm text-red-400" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg></button>
+                </div></td>
+              </tr>
+              <tr>
+                <td><a href="#" class="text-indigo-600 hover:underline text-sm" style="word-break:break-all">Export-ID-215213059051269-2025-01-14T00_00_00-2025-01-23T23_59_59-V54-FACT-Versions-2.csv</a></td>
+                <td>FACT</td>
+                <td>LXSZ</td>
+                <td>V54</td>
+                <td class="text-slate-500 text-xs">2026-03-11</td>
+                <td class="text-slate-500 text-xs">2025-01-14</td>
+                <td class="text-slate-500 text-xs">2025-01-24</td>
+                <td><span class="tag tag-slate">dana</span></td>
+                <td><div class="flex gap-1.5">
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Download"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Export"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Share"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm text-red-400" title="Delete"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg></button>
+                </div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="flex items-center justify-end gap-1 px-5 py-3 border-t border-slate-100">
+          <button class="btn btn-ghost btn-icon btn-sm text-slate-400" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button class="w-7 h-7 rounded-lg text-xs font-semibold flex items-center justify-center" style="background:#e0f2fe;color:#0369a1">1</button>
+          <button class="btn btn-ghost btn-icon btn-sm text-slate-400" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+
+      </div>
+    </div><!-- /view-object-files -->
+
+    <!-- ─────────────────────────────────────── -->
+    <!--  VIEW 2: Health Monitoring Config       -->
+    <!-- ─────────────────────────────────────── -->
+    <div id="view-hm-config" class="view p-6 space-y-4">
+
+      <div class="card overflow-hidden">
+        <!-- Card header -->
+        <div class="flex items-center gap-4 px-5 py-4 border-b border-slate-100">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style="background: linear-gradient(135deg,#e91e8c,#c41678)">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
+          </div>
+          <div>
+            <h2 class="font-semibold text-slate-800 text-[15px]">Health Monitoring Config Files</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Click on a file name to open and edit rules</p>
+          </div>
+          <div class="ml-auto flex items-center gap-2">
+            <div class="relative">
+              <svg class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input class="f text-sm pl-9 w-60" placeholder="Search files…">
+            </div>
+            <button class="btn btn-blue btn-icon btn-sm">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto">
+          <table>
+            <thead>
+              <tr>
+                <th>File Name <svg class="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Station Name <svg class="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Site <svg class="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Product <svg class="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>File Created <svg class="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>IPA Actions <svg class="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+                <th>Actions <svg class="sort-icon" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="cursor-pointer" onclick="openHMPage('FACT_LXSZ_V54342')">
+                <td><span class="text-indigo-600 font-medium hover:underline">FACT_LXSZ_V54342</span></td>
+                <td>FACT</td>
+                <td><span class="tag tag-slate">LXSZ</span></td>
+                <td><span class="tag tag-indigo">V54</span></td>
+                <td class="text-slate-400 text-xs">2026-02-25 09:14</td>
+                <td><span class="tag tag-green">Active</span></td>
+                <td><div class="flex gap-1">
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Edit" onclick="event.stopPropagation(); openHMPage('FACT_LXSZ_V54342')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm text-red-400" title="Delete" onclick="event.stopPropagation()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2"/></svg></button>
+                </div></td>
+              </tr>
+              <tr class="cursor-pointer" onclick="openHMPage('test-2')">
+                <td><span class="text-indigo-600 font-medium hover:underline">test-2</span></td>
+                <td>FACT</td>
+                <td><span class="tag tag-slate">LXSZ</span></td>
+                <td><span class="tag tag-indigo">V54</span></td>
+                <td class="text-slate-400 text-xs">2026-02-20 14:30</td>
+                <td><span class="tag tag-orange">Pending</span></td>
+                <td><div class="flex gap-1">
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Edit" onclick="event.stopPropagation(); openHMPage('test-2')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm text-red-400" title="Delete" onclick="event.stopPropagation()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2"/></svg></button>
+                </div></td>
+              </tr>
+              <tr class="cursor-pointer" onclick="openHMPage('test')">
+                <td><span class="text-indigo-600 font-medium hover:underline">test</span></td>
+                <td>FACT</td>
+                <td><span class="tag tag-slate">LXSZ</span></td>
+                <td><span class="tag tag-indigo">V54</span></td>
+                <td class="text-slate-400 text-xs">2026-02-15 11:02</td>
+                <td><span class="tag tag-slate">—</span></td>
+                <td><div class="flex gap-1">
+                  <button class="btn btn-ghost btn-icon btn-sm" title="Edit" onclick="event.stopPropagation(); openHMPage('test')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg></button>
+                  <button class="btn btn-ghost btn-icon btn-sm text-red-400" title="Delete" onclick="event.stopPropagation()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6M10 11v6M14 11v6M9 6V4h6v2"/></svg></button>
+                </div></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Footer -->
+        <div class="flex items-center gap-3 px-5 py-4 border-t border-slate-100 bg-slate-50/50">
+          <button class="btn btn-primary btn-sm gap-2" onclick="openDatesModal()">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            New
+          </button>
+          <button class="btn btn-secondary btn-sm gap-2">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+            Upload
+          </button>
+          <span class="text-xs text-slate-400 ml-auto">3 config files</span>
+        </div>
+      </div>
+
+    </div><!-- /view-hm-config -->
+
+  </main>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  MODAL: Dates  (Screen 3)                                 -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div id="modal-dates" class="modal">
+  <div class="modal-box bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+    <div class="flex items-center gap-3 px-6 py-5 border-b border-slate-100">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style="background: linear-gradient(135deg,#e91e8c,#c41678)">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </div>
+      <h2 class="text-base font-semibold text-slate-800">Configure Dates</h2>
+      <button class="ml-auto btn btn-ghost btn-icon" onclick="closeModal('modal-dates')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="px-6 py-5 space-y-5">
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-1.5"><span class="req">*</span> File Name</label>
+        <input id="dates-filename" class="f" placeholder="e.g. FACT_LXSZ_V54342" oninput="checkDatesForm()">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-700 mb-2">Get Parameters From</label>
+        <div class="flex gap-6">
+          <label class="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
+            <input type="radio" name="params-from" value="insight" checked class="accent-indigo-600 w-4 h-4" onchange="toggleDatesRow()"> Insight
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
+            <input type="radio" name="params-from" value="object" class="accent-indigo-600 w-4 h-4" onchange="toggleDatesRow()"> Object
+          </label>
+        </div>
+      </div>
+      <div id="dates-row">
+        <label class="block text-sm font-medium text-slate-700 mb-1.5"><span class="req">*</span> Start / End Date</label>
+        <div class="flex items-center gap-2">
+          <input type="datetime-local" id="dates-start" class="f flex-1 text-xs" onchange="checkDatesForm()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2" class="flex-shrink-0"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <input type="datetime-local" id="dates-end" class="f flex-1 text-xs" onchange="checkDatesForm()">
+        </div>
+      </div>
+      <div id="object-row" style="display:none">
+        <label class="block text-sm font-medium text-slate-700 mb-1.5"><span class="req">*</span> Object</label>
+        <div class="relative" id="object-dropdown-wrap">
+          <div class="relative">
+            <input id="object-search" class="f w-full pr-8" placeholder="" autocomplete="off"
+              oninput="filterObjectList()" onfocus="showObjectList()" onchange="checkDatesForm()">
+            <svg class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </div>
+          <div id="object-list" class="hidden absolute z-10 w-full bg-white border border-slate-200 rounded-xl shadow-lg mt-1 max-h-48 overflow-y-auto">
+            <!-- populated by JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50/60">
+      <button class="btn btn-secondary" onclick="closeModal('modal-dates')">Cancel</button>
+      <button id="apply-dates-btn" class="btn btn-primary" onclick="applyDates()" disabled style="opacity:.45;cursor:not-allowed">Apply Dates</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  HM RULES GROUP PAGE  (Screens 4 · 5 · 6)                -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div id="hm-page">
+  <div class="max-w-5xl mx-auto px-8 py-8">
+
+    <!-- Page header -->
+    <div class="flex items-start justify-between mb-7">
+      <div class="flex items-center gap-4">
+        <div class="rounded-2xl flex items-center justify-center shadow-lg shadow-orange-200 flex-shrink-0" style="width:56px;height:56px;background:linear-gradient(135deg,#f97316,#ea580c)">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-slate-800" id="hm-page-filename">HM Rules Group</h1>
+          <p class="text-sm text-slate-400 mt-0.5">Configure monitoring rules and system settings</p>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-icon mt-1 text-slate-400 hover:text-slate-600" onclick="closeHMPage()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex border-b-2 border-slate-200 mb-6">
+      <button class="hm-tab active" id="hm-tab-rules-btn" onclick="switchHMTab('rules')">Rules</button>
+      <button class="hm-tab" id="hm-tab-settings-btn" onclick="switchHMTab('settings')">Settings</button>
+    </div>
+
+    <!-- ─── RULES TAB (Screen 4) ─── -->
+    <div id="hm-panel-rules">
+
+      <!-- New Rule inline form (7.png) -->
+      <div id="new-rule-form" class="hidden mb-5">
+        <div class="card p-6">
+          <div class="flex items-center justify-between mb-6">
+            <h3 class="font-semibold text-slate-800">New Rule</h3>
+            <button class="btn btn-ghost btn-icon btn-sm" onclick="closeNewRuleForm()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="space-y-5 max-w-lg">
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5"><span class="req">*</span> Key Name <span class="help ml-1">?</span></label>
+              <select class="f" id="nrf-key-name">
+                <option value="" disabled selected>Select</option>
+                <option>VOLTAGE_THRESHOLD</option>
+                <option>CURRENT_OFFSET</option>
+                <option>SIGNAL_NOISE_RATIO</option>
+                <option>TEMP_DELTA</option>
+                <option>YIELD_RATE</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-slate-700 mb-1.5"><span class="req">*</span> Limit_Type <span class="help ml-1">?</span></label>
+              <select class="f locked" disabled>
+                <option value="" disabled selected>Choose Limit Type</option>
+                <option>Fixed</option>
+                <option>Dynamic</option>
+                <option>Statistical</option>
+              </select>
+              <p class="text-xs text-slate-400 mt-1.5">Defined by the rule group configuration</p>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5"><span class="req">*</span> LSL</label>
+                <input class="f" type="number" id="nrf-lsl" placeholder="">
+              </div>
+              <div>
+                <label class="block text-sm font-medium text-slate-700 mb-1.5"><span class="req">*</span> USL</label>
+                <input class="f" type="number" id="nrf-usl" placeholder="">
+              </div>
+            </div>
+          </div>
+          <div class="flex justify-end gap-3 mt-6 pt-5 border-t border-slate-100">
+            <button class="btn btn-secondary" onclick="closeNewRuleForm()">Cancel</button>
+            <button class="btn btn-primary" onclick="applyNewRuleInline()">Apply</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rules table -->
+      <div id="rules-table-card" class="card overflow-hidden">
+        <div class="flex items-center gap-3 px-5 py-4 border-b border-slate-100">
+          <div class="flex items-center gap-2 text-slate-600">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <span class="text-sm font-semibold">Rule Groups</span>
+            <span class="tag tag-slate text-xs" id="rules-count-badge">0</span>
+          </div>
+          <div class="ml-auto flex items-center gap-2">
+            <div class="relative">
+              <svg class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input class="f text-sm w-48" placeholder="Search rules…" style="padding-left:32px">
+            </div>
+            <button class="btn btn-blue btn-icon btn-sm">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+            <button id="add-rule-btn" class="btn btn-primary btn-sm" onclick="openAddRuleForm()">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span id="add-rule-btn-text">Add Rule</span>
+            </button>
+            <button class="btn btn-danger btn-icon btn-sm">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px"><input type="checkbox" style="width:14px;height:14px"></th>
+              <th>Group Name</th>
+              <th>Algorithm</th>
+              <th>Group_By</th>
+              <th>Adaptive_Group</th>
+              <th style="width:100px">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="rules-tbody">
+            <tr id="rules-empty">
+              <td colspan="6">
+                <div class="py-16 flex flex-col items-center gap-4 text-slate-300">
+                  <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                  <p class="text-sm text-slate-400 font-medium">No rules configured yet</p>
+                  <button class="btn btn-secondary btn-sm mt-1" onclick="switchHMTab('settings'); switchSettingsSection('rulegroup')">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    Configure Rule Group in Settings
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex items-center justify-end gap-3 mt-5">
+        <button class="btn btn-secondary" onclick="closeHMPage()">Cancel</button>
+        <button class="btn btn-danger" onclick="closeHMPage()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          Back
+        </button>
+        <button class="btn btn-green" onclick="saveAndClose()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          Save
+        </button>
+      </div>
+    </div><!-- /rules panel -->
+
+
+    <!-- ─── SETTINGS TAB (Screens 5.0–5.3) ─── -->
+    <div id="hm-panel-settings" class="hidden">
+      <div class="flex gap-6">
+
+        <!-- Left nav -->
+        <nav class="w-44 flex-shrink-0 pt-1">
+          <button class="snav active" id="snav-general"       onclick="switchSettingsSection('general')">General</button>
+          <button class="snav"        id="snav-notifications" onclick="switchSettingsSection('notifications')">Notifications</button>
+          <button class="snav"        id="snav-filters"       onclick="switchSettingsSection('filters')">Filters</button>
+          <button class="snav"        id="snav-reports"       onclick="switchSettingsSection('reports')">Reports</button>
+          <button class="snav"        id="snav-rulegroup"     onclick="switchSettingsSection('rulegroup')">Rule Group</button>
+        </nav>
+
+        <div class="flex-1 min-w-0">
+
+          <!-- General (5.0) -->
+          <div id="ssec-general" class="card p-6">
+            <h3 class="font-semibold text-slate-800 mb-5">General</h3>
+            <div class="space-y-4 max-w-xl">
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Station Name <span class="help ml-1">?</span></label>
+                <input class="f flex-1 locked" value="FACT" disabled>
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Site Name <span class="help ml-1">?</span></label>
+                <input class="f flex-1 locked" value="LXSZ" disabled>
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Product Codes <span class="help ml-1">?</span></label>
+                <select class="f flex-1 locked" disabled><option>V54</option></select>
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Data Duration Hours <span class="help ml-1">?</span></label>
+                <input class="f" type="number" value="24" style="max-width:110px">
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Refresh Interval Hours <span class="help ml-1">?</span></label>
+                <input class="f" type="number" value="24" style="max-width:110px">
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Sample Percent <span class="help ml-1">?</span></label>
+                <div class="flex items-center gap-2">
+                  <input class="f" type="number" value="100" style="max-width:90px">
+                  <span class="text-sm text-slate-400 font-medium">%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Notifications (5.1) -->
+          <div id="ssec-notifications" class="card p-6 hidden">
+            <h3 class="font-semibold text-slate-800 mb-5">Notifications</h3>
+            <div class="space-y-5 max-w-xl">
+              <div class="flex items-start gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52 pt-2">Email To <span class="help ml-1">?</span></label>
+                <div class="tags-input flex-1">
+                  <span class="tag tag-indigo">n_balasundar@apple.com <button class="tag-x ml-1" onclick="removeTag(this)">×</button></span>
+                  <input placeholder="Add email address…">
+                </div>
+              </div>
+              <div class="flex items-start gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52 pt-2">Email CSV To <span class="help ml-1">?</span></label>
+                <div class="tags-input flex-1">
+                  <span class="tag tag-indigo">n_balasundar@apple.com <button class="tag-x ml-1" onclick="removeTag(this)">×</button></span>
+                  <input placeholder="Add email address…">
+                </div>
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52">Send To Slack Channels <span class="help ml-1">?</span></label>
+                <select class="f flex-1">
+                  <option value="">Select a channel…</option>
+                  <option>#hm-monitoring</option>
+                  <option>#eng-alerts</option>
+                  <option>#engineering</option>
+                </select>
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52">Message Station <span class="help ml-1">?</span></label>
+                <label class="toggle"><input type="checkbox"><span class="slider"></span></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filters (5.2) -->
+          <div id="ssec-filters" class="card p-6 hidden">
+            <h3 class="font-semibold text-slate-800 mb-5">Filters</h3>
+            <div class="space-y-5 max-w-2xl">
+              <div class="flex items-start gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52 pt-2">Lines To Exclude <span class="help ml-1">?</span></label>
+                <div class="tags-input flex-1">
+                  <span class="tag tag-slate">CRB <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">CRT <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">TFB <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">RMA <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">RMT <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">CSD <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">REL <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">DRT <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">REP <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">IQC <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">DQC <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">RD <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">CA <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">RBL <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <span class="tag tag-slate">DQE <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <input placeholder="Add line code…">
+                </div>
+              </div>
+              <div class="flex items-start gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52 pt-2">Lines To Include <span class="help ml-1">?</span></label>
+                <div class="tags-input flex-1"><input placeholder="Add line code…"></div>
+              </div>
+              <div class="flex items-start gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52 pt-2">Overlay Versions <span class="help ml-1">?</span></label>
+                <div class="tags-input flex-1">
+                  <span class="tag tag-indigo">1.34.16v013-DQE-THD <button class="tag-x ml-0.5" onclick="removeTag(this)">×</button></span>
+                  <input placeholder="Add version…">
+                </div>
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52">Remove Failed Units <span class="help ml-1">?</span></label>
+                <label class="toggle"><input type="checkbox"><span class="slider"></span></label>
+              </div>
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52">Remove Outliers <span class="help ml-1">?</span></label>
+                <label class="toggle"><input type="checkbox" checked><span class="slider pink"></span></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Reports (5.3) -->
+          <div id="ssec-reports" class="card p-6 hidden">
+            <h3 class="font-semibold text-slate-800 mb-5">Reports</h3>
+            <div class="space-y-5 max-w-xl">
+              <div class="flex items-center gap-4">
+                <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Style</label>
+                <select class="f flex-1">
+                  <option>Original</option>
+                  <option>Compact</option>
+                  <option>Detailed</option>
+                  <option>Executive Summary</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rule Group Configuration (6.0 + 6.1) -->
+          <div id="ssec-rulegroup" class="hidden space-y-4">
+
+            <!-- Card 1: Settings -->
+            <div class="card p-6">
+              <h3 class="font-semibold text-slate-800 mb-5">Settings</h3>
+              <div class="space-y-4 max-w-2xl">
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Group Name <span class="help ml-1">?</span></label>
+                  <input class="f flex-1" placeholder="" id="arf-group-name">
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Algorithm <span class="help ml-1">?</span></label>
+                  <select class="f flex-1" id="arf-algorithm">
+                    <option value="" disabled selected>Choose Algorithm</option>
+                    <option>Standard Deviation</option>
+                    <option>Z-Score</option>
+                    <option>IQR (Interquartile Range)</option>
+                    <option>Moving Average</option>
+                    <option>CUSUM</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Group_By <span class="help ml-1">?</span></label>
+                  <select class="f flex-1" id="arf-group-by">
+                    <option value="" disabled selected>Choose Group By</option>
+                    <option>Unit</option>
+                    <option>Line</option>
+                    <option>Product</option>
+                    <option>Station</option>
+                    <option>Shift</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Adaptive_Group <span class="help ml-1">?</span></label>
+                  <select class="f flex-1" id="arf-adaptive-group">
+                    <option value="" disabled selected>Choose Adaptive Group</option>
+                    <option>Group A — High Precision</option>
+                    <option>Group B — Standard</option>
+                    <option>Group C — Relaxed</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Adaptive_Method <span class="help ml-1">?</span></label>
+                  <select class="f flex-1">
+                    <option value="" disabled selected>Choose Adaptive Method</option>
+                    <option>Rolling Window</option>
+                    <option>Exponential Smoothing</option>
+                    <option>Bayesian Update</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Minimum_Count <span class="help ml-1">?</span></label>
+                  <input class="f" type="number" placeholder="" style="max-width:120px">
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52">Group Time Span <span class="help ml-1">?</span></label>
+                  <label class="toggle"><input type="checkbox"><span class="slider"></span></label>
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52">Adaptive Time Span <span class="help ml-1">?</span></label>
+                  <label class="toggle"><input type="checkbox"><span class="slider"></span></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card 2: Control Limits -->
+            <div class="card p-6">
+              <div class="space-y-4 max-w-2xl">
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> Limit_Type <span class="help ml-1">?</span></label>
+                  <select class="f flex-1" id="arf-limit-type">
+                    <option value="" disabled selected>Choose Limit Type</option>
+                    <option>Fixed</option>
+                    <option>Dynamic</option>
+                    <option>Statistical (±3σ)</option>
+                    <option>Percentile-based</option>
+                  </select>
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> LSL</label>
+                  <input class="f" type="number" placeholder="" style="max-width:120px">
+                </div>
+                <div class="flex items-center gap-4">
+                  <label class="text-sm font-medium text-slate-600 text-right flex-shrink-0 w-52"><span class="req">*</span> USL</label>
+                  <input class="f" type="number" placeholder="" style="max-width:120px">
+                </div>
+              </div>
+            </div>
+
+            <!-- Buttons -->
+            <div class="flex items-center justify-end gap-3 pt-1">
+              <button class="btn btn-secondary" onclick="closeHMPage()">Cancel</button>
+              <button class="btn btn-danger" onclick="switchHMTab('rules')">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                Back
+              </button>
+              <button id="rulegroup-apply-btn" class="btn btn-green" onclick="applyRuleGroupConfig()" disabled style="opacity:.45;cursor:not-allowed">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                Apply
+              </button>
+            </div>
+
+          </div>
+
+        </div>
+      </div>
+
+      <div id="settings-panel-footer" class="flex items-center justify-end gap-3 mt-6">
+        <button class="btn btn-secondary" onclick="closeHMPage()">Cancel</button>
+        <button class="btn btn-danger" onclick="switchHMTab('rules')">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          Back
+        </button>
+        <button id="settings-save-btn" class="btn btn-green" onclick="saveSettings()" disabled style="opacity:.45;cursor:not-allowed">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          Save
+        </button>
+      </div>
+    </div><!-- /settings panel -->
+
+  </div>
+</div><!-- /hm-page -->
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  TOAST                                                    -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<div id="toast">
+  <div class="bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3 text-sm font-medium">
+    <div class="w-7 h-7 rounded-full bg-emerald-500 flex items-center justify-center flex-shrink-0">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <span id="toast-msg">Changes saved successfully</span>
+    <button onclick="hideToast()" class="ml-2 text-white/40 hover:text-white transition-colors">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+    </button>
+  </div>
+</div>
+
+
+<!-- ═══════════════════════════════════════════════════════════ -->
+<!--  JAVASCRIPT                                               -->
+<!-- ═══════════════════════════════════════════════════════════ -->
+<script>
+  let ruleGroups = [];
+  let toastTimer = null;
+
+  // ── Top-nav section switching ─────────────────────────────────
+  function setSection(section) {
+    // Deactivate all top-nav items
+    document.querySelectorAll('.tnav-item').forEach(n => n.classList.remove('active'));
+
+    const sectionTabs = document.getElementById('section-tabs');
+
+    if (section === 'hm') {
+      document.getElementById('tnav-hm').classList.add('active');
+      sectionTabs.classList.add('visible');
+      // Restore whichever sub-tab was last active, default to upload
+      showView(window._lastHMView || 'upload');
+    } else {
+      // Hide sub-tabs for non-HM sections
+      sectionTabs.classList.remove('visible');
+      // Show a placeholder empty state for other sections
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    }
+  }
+
+  // ── View switching (sub-tabs within Health Monitoring) ────────
+  function showView(id) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById('view-' + id).classList.add('active');
+    window._lastHMView = id;
+
+    // Sync sub-tab active state
+    document.querySelectorAll('.stab').forEach(t => t.classList.remove('active'));
+    if (id === 'upload')       document.getElementById('stab-upload')?.classList.add('active');
+    if (id === 'object-files') document.getElementById('stab-object-files')?.classList.add('active');
+    if (id === 'hm-config')    document.getElementById('stab-hm-config')?.classList.add('active');
+  }
+
+  // ── Modal helpers ─────────────────────────────────────────────
+  function openModal(id) {
+    const el = document.getElementById(id);
+    el.style.display = 'flex';
+    requestAnimationFrame(() => el.classList.add('open'));
+  }
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    el.classList.remove('open');
+    setTimeout(() => { el.style.display = 'none'; }, 200);
+  }
+  document.querySelectorAll('.modal').forEach(m => {
+    m.addEventListener('click', e => { if (e.target === m) closeModal(m.id); });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      document.querySelectorAll('.modal.open').forEach(m => closeModal(m.id));
+    }
+  });
+
+  // ── Dates modal ───────────────────────────────────────────────
+  function openDatesModal() {
+    document.getElementById('dates-filename').value = '';
+    document.getElementById('dates-start').value = '';
+    document.getElementById('dates-end').value = '';
+    document.getElementById('object-search').value = '';
+    document.getElementById('object-list').classList.add('hidden');
+    // Reset radio to Insight and show date row
+    document.querySelector('input[name="params-from"][value="insight"]').checked = true;
+    document.getElementById('dates-row').style.display = '';
+    document.getElementById('object-row').style.display = 'none';
+    checkDatesForm();
+    openModal('modal-dates');
+  }
+
+  function toggleDatesRow() {
+    const isObject = document.querySelector('input[name="params-from"]:checked')?.value === 'object';
+    document.getElementById('dates-row').style.display   = isObject ? 'none' : '';
+    document.getElementById('object-row').style.display  = isObject ? '' : 'none';
+    if (isObject) renderObjectList('');
+    checkDatesForm();
+  }
+
+  function checkDatesForm() {
+    const name     = document.getElementById('dates-filename').value.trim();
+    const isObject = document.querySelector('input[name="params-from"]:checked')?.value === 'object';
+    const start    = document.getElementById('dates-start').value;
+    const end      = document.getElementById('dates-end').value;
+    const objVal   = document.getElementById('object-search').value.trim();
+    const btn      = document.getElementById('apply-dates-btn');
+    const ok       = name && (isObject ? objVal : (start && end));
+    btn.disabled = !ok;
+    btn.style.opacity = ok ? '1' : '.45';
+    btn.style.cursor  = ok ? '' : 'not-allowed';
+  }
+
+  // ── Object dropdown ───────────────────────────────────────────
+  const _objectOptions = [
+    'test.csv',
+    'Export-ID-215213059051269-2025-01-14T00_00_00-2025-01-23T23_59_00',
+    'Export-ID-215213059051269-2025-01-24T00_00_00-2025-02-06T23_59_00',
+    'Export-ID-215213059051269-2025-02-07T00_00_00-2025-02-20T23_59_00',
+    'Export-ID-215213059051269-2025-02-21T00_00_00-2025-03-06T23_59_00',
+  ];
+
+  function renderObjectList(query) {
+    const list = document.getElementById('object-list');
+    const filtered = _objectOptions.filter(o => o.toLowerCase().includes(query.toLowerCase()));
+    list.innerHTML = filtered.length
+      ? filtered.map(o => `<div class="px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer truncate" onclick="selectObject('${o}')">${o}</div>`).join('')
+      : `<div class="px-4 py-2.5 text-sm text-slate-400">No results</div>`;
+    list.classList.remove('hidden');
+  }
+
+  function filterObjectList() {
+    renderObjectList(document.getElementById('object-search').value);
+    checkDatesForm();
+  }
+
+  function showObjectList() {
+    renderObjectList(document.getElementById('object-search').value);
+  }
+
+  function selectObject(val) {
+    document.getElementById('object-search').value = val;
+    document.getElementById('object-list').classList.add('hidden');
+    checkDatesForm();
+  }
+
+  // Close object list on outside click
+  document.addEventListener('click', e => {
+    const wrap = document.getElementById('object-dropdown-wrap');
+    if (wrap && !wrap.contains(e.target)) {
+      document.getElementById('object-list')?.classList.add('hidden');
+    }
+  });
+  function applyDates() {
+    const name = document.getElementById('dates-filename').value.trim();
+    closeModal('modal-dates');
+    const filename = name || 'New Config';
+    document.getElementById('hm-page-filename').textContent = filename;
+    document.getElementById('hm-page').classList.add('open');
+    switchHMTab('settings');
+  }
+
+  // ── HM page ───────────────────────────────────────────────────
+  function openHMPage(filename) {
+    document.getElementById('hm-page-filename').textContent = filename;
+    document.getElementById('hm-page').classList.add('open');
+    switchHMTab('rules');
+  }
+  function closeHMPage() {
+    document.getElementById('hm-page').classList.remove('open');
+    // Return to Config Files sub-tab
+    showView('hm-config');
+  }
+
+  function switchHMTab(tab) {
+    const isRules = tab === 'rules';
+    document.getElementById('hm-panel-rules').classList.toggle('hidden', !isRules);
+    document.getElementById('hm-panel-settings').classList.toggle('hidden', isRules);
+    document.getElementById('hm-tab-rules-btn').classList.toggle('active', isRules);
+    document.getElementById('hm-tab-settings-btn').classList.toggle('active', !isRules);
+    if (!isRules) {
+      // Attach live change listeners once via delegation
+      const panel = document.getElementById('hm-panel-settings');
+      if (!panel._changeListened) {
+        panel.addEventListener('input',  _updateSettingsSaveBtn);
+        panel.addEventListener('change', _updateSettingsSaveBtn);
+        panel._changeListened = true;
+      }
+      // Snapshot after panel is visible so hidden fields are included
+      requestAnimationFrame(_initSettingsSnapshot);
+    }
+  }
+
+  // ── Rule Group Configuration (in Settings tab) ────────────────
+  function openAddRuleForm() {
+    switchHMTab('settings');
+    switchSettingsSection('rulegroup');
+  }
+
+  // ── New Rule inline form in Rules tab (7.png) ─────────────────
+  function openNewRuleForm() {
+    document.getElementById('new-rule-form').classList.remove('hidden');
+    document.getElementById('rules-table-card').style.opacity = '0.4';
+    document.getElementById('rules-table-card').style.pointerEvents = 'none';
+    document.getElementById('new-rule-form').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function closeNewRuleForm() {
+    document.getElementById('new-rule-form').classList.add('hidden');
+    document.getElementById('rules-table-card').style.opacity = '';
+    document.getElementById('rules-table-card').style.pointerEvents = '';
+  }
+  function applyNewRuleInline() {
+    const groupName = document.getElementById('arf-group-name')?.value.trim() || `Rule_Group_${ruleGroups.length + 1}`;
+    const tbody = document.getElementById('rules-tbody');
+    document.getElementById('rules-empty')?.remove();
+
+    const algos    = ['Standard Deviation', 'Z-Score', 'IQR', 'CUSUM'];
+    const groupBys = ['Unit', 'Line', 'Product', 'Station'];
+    const groups   = ['Group A', 'Group B', 'Group C'];
+    const i = ruleGroups.length;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td style="width:36px"><input type="checkbox" style="width:14px;height:14px"></td>
+      <td><span class="font-medium text-slate-700">${escHtml(groupName)}</span></td>
+      <td><span class="tag tag-indigo">${algos[i % algos.length]}</span></td>
+      <td><span class="text-slate-600">${groupBys[i % groupBys.length]}</span></td>
+      <td><span class="tag tag-slate">${groups[i % groups.length]}</span></td>
+      <td>
+        <div class="flex gap-1">
+          <button class="btn btn-ghost btn-icon btn-sm" title="Edit" onclick="openNewRuleForm()">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4z"/></svg>
+          </button>
+          <button class="btn btn-ghost btn-icon btn-sm text-red-400" title="Delete" onclick="this.closest('tr').remove(); ruleGroups.pop(); updateRuleCount();">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/></svg>
+          </button>
+        </div>
+      </td>`;
+    tbody.appendChild(tr);
+    ruleGroups.push({ name: groupName });
+    updateRuleCount();
+    closeNewRuleForm();
+    showToast('Rule added successfully');
+  }
+
+  function updateRuleCount() {
+    document.getElementById('rules-count-badge').textContent = ruleGroups.length;
+  }
+
+  // ── Object Files search ───────────────────────────────────────
+  function filterObjectsTable() {
+    const q = document.getElementById('obj-search').value.toLowerCase();
+    document.querySelectorAll('#objects-tbody tr').forEach(tr => {
+      tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
+  }
+
+  // ── Settings sections (5.0–5.3 + Rule Group) ──────────────────
+  let _rulegroupSnapshot = null;
+
+  function _getRulegroupValues() {
+    const sec = document.getElementById('ssec-rulegroup');
+    const parts = [];
+    sec.querySelectorAll('input, select, textarea').forEach(el => {
+      if (el.type === 'checkbox') parts.push(el.checked ? '1' : '0');
+      else if (el.type === 'radio') parts.push(el.checked ? '1' : '0');
+      else parts.push(el.value);
+    });
+    return parts.join('|');
+  }
+
+  function _updateRulegroupApplyBtn() {
+    const btn = document.getElementById('rulegroup-apply-btn');
+    if (!btn) return;
+    const changed = _rulegroupSnapshot !== null && _getRulegroupValues() !== _rulegroupSnapshot;
+    btn.disabled = !changed;
+    btn.style.opacity = changed ? '1' : '.45';
+    btn.style.cursor  = changed ? '' : 'not-allowed';
+  }
+
+  function switchSettingsSection(section) {
+    ['general', 'notifications', 'filters', 'reports', 'rulegroup'].forEach(s => {
+      document.getElementById('snav-' + s)?.classList.toggle('active', s === section);
+      document.getElementById('ssec-' + s)?.classList.toggle('hidden', s !== section);
+    });
+    // Hide outer footer when Rule Group section is active (it has its own buttons)
+    const footer = document.getElementById('settings-panel-footer');
+    if (footer) footer.classList.toggle('hidden', section === 'rulegroup');
+    // Snapshot Rule Group fields when entering that section
+    if (section === 'rulegroup') {
+      requestAnimationFrame(() => {
+        _rulegroupSnapshot = _getRulegroupValues();
+        _updateRulegroupApplyBtn();
+        const sec = document.getElementById('ssec-rulegroup');
+        if (!sec._changeListened) {
+          sec.addEventListener('input',  _updateRulegroupApplyBtn);
+          sec.addEventListener('change', _updateRulegroupApplyBtn);
+          sec._changeListened = true;
+        }
+      });
+    }
+  }
+
+  function applyRuleGroupConfig() {
+    showToast('Rule group configuration saved');
+    _rulegroupSnapshot = _getRulegroupValues();
+    _updateRulegroupApplyBtn();
+    switchHMTab('rules');
+    // Change "Add Rule" → "New Parameter" and open 7.png inline form on click
+    const btn = document.getElementById('add-rule-btn');
+    document.getElementById('add-rule-btn-text').textContent = 'New Parameter';
+    btn.setAttribute('onclick', 'openNewRuleForm()');
+  }
+
+  // ── Upload tabs ───────────────────────────────────────────────
+  function switchUploadTab(tab) {
+    const s = document.getElementById('utab-single');
+    const m = document.getElementById('utab-multi');
+    const on  = 'px-7 py-3.5 text-sm font-semibold text-white bg-orange-500 transition-all';
+    const off = 'px-7 py-3.5 text-sm font-medium text-slate-500 hover:text-slate-700 transition-all';
+    s.className = (tab === 'single' ? on + ' rounded-tl-xl' : off + ' rounded-tl-xl');
+    m.className = (tab === 'multi'  ? on : off);
+  }
+
+  // ── Accordions ────────────────────────────────────────────────
+  function toggleAccordion(id, btn) {
+    const el   = document.getElementById(id);
+    const icon = btn.querySelector('svg');
+    const open = !el.classList.contains('hidden');
+    el.classList.toggle('hidden', open);
+    if (icon) icon.style.transform = open ? '' : 'rotate(90deg)';
+  }
+
+  // ── Tag removal ───────────────────────────────────────────────
+  function removeTag(btn) { btn.closest('.tag')?.remove(); }
+
+  // ── Drag & drop / file select ─────────────────────────────────
+  let _selectedFile = null;
+
+  function handleFileSelect(files) {
+    if (!files || files.length === 0) return;
+    _selectedFile = files[0];
+    const zone = document.getElementById('drop-zone-content');
+    zone.innerHTML = `
+      <div class="w-16 h-16 rounded-2xl bg-emerald-50 flex items-center justify-center">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div>
+        <p class="text-sm font-semibold text-slate-700">${escHtml(_selectedFile.name)}</p>
+        <p class="text-xs text-slate-400 mt-1">${((_selectedFile.size)/1024).toFixed(1)} KB — ready to upload</p>
+      </div>`;
+  }
+
+  function handleDrop(e) {
+    e.preventDefault();
+    e.currentTarget.classList.remove('dragover');
+    if (e.dataTransfer.files.length > 0) handleFileSelect(e.dataTransfer.files);
+  }
+
+  function triggerUpload() {
+    if (!_selectedFile) {
+      document.getElementById('file-input').click();
+      return;
+    }
+    showToast(`"${_selectedFile.name}" uploaded successfully`);
+    // Reset drop zone
+    _selectedFile = null;
+    document.getElementById('file-input').value = '';
+    document.getElementById('drop-zone-content').innerHTML = `
+      <div class="w-16 h-16 rounded-2xl bg-indigo-50 flex items-center justify-center">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-linecap="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+      </div>
+      <div>
+        <p class="text-sm font-semibold text-slate-700">Click or drag file to this area to upload</p>
+        <p class="text-xs text-slate-400 mt-1">Support for a single .csv file &amp; a single .plist file</p>
+      </div>`;
+  }
+
+  // ── Save helpers ──────────────────────────────────────────────
+  let _settingsSnapshot = null;
+
+  function _getSettingsValues() {
+    const panel = document.getElementById('hm-panel-settings');
+    const parts = [];
+    panel.querySelectorAll('input, select, textarea').forEach(el => {
+      if (el.type === 'checkbox') parts.push(el.checked ? '1' : '0');
+      else if (el.type === 'radio') parts.push(el.checked ? '1' : '0');
+      else parts.push(el.value);
+    });
+    return parts.join('|');
+  }
+
+  function _initSettingsSnapshot() {
+    _settingsSnapshot = _getSettingsValues();
+    _updateSettingsSaveBtn();
+  }
+
+  function _updateSettingsSaveBtn() {
+    const btn = document.getElementById('settings-save-btn');
+    if (!btn) return;
+    const changed = _settingsSnapshot !== null && _getSettingsValues() !== _settingsSnapshot;
+    btn.disabled = !changed;
+    btn.style.opacity = changed ? '1' : '.45';
+    btn.style.cursor  = changed ? '' : 'not-allowed';
+  }
+
+  function saveSettings() {
+    showToast('Settings saved');
+    _settingsSnapshot = _getSettingsValues();
+    _updateSettingsSaveBtn();
+    switchHMTab('rules');
+  }
+  function saveAndClose()  { closeHMPage(); showToast('Config saved successfully'); }
+
+  // ── Toast ─────────────────────────────────────────────────────
+  function showToast(msg) {
+    document.getElementById('toast-msg').textContent = msg;
+    document.getElementById('toast').classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 3500);
+  }
+  function hideToast() { document.getElementById('toast').classList.remove('show'); }
+
+  // ── Utility ───────────────────────────────────────────────────
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── Init ──────────────────────────────────────────────────────
+  setSection('hm');
+  showView('upload');
+</script>
+
+</body>
+</html>
